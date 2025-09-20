@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="en">
+ 
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Professional Trading Simulator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet" />
+ 
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+ 
+        * {
+            font-family: 'Inter', sans-serif
+        }
+ 
+        :root {
+            --bg: #0b1220;
+            --card: rgba(255, 255, 255, .06);
+            --border: rgba(255, 255, 255, .10);
+            --text: #e5e7eb;
+            --muted: #94a3b8;
+            --grid: #243244;
+            --accent: #60a5fa;
+            --success: #22c55e;
+            --danger: #ef4444;
+            --warning: #f59e0b;
+        }
+ 
+        body[data-theme="light"] {
+            --bg: #f5f7fb;
+            --card: #ffffff;
+            --border: #e2e8f0;
+            --text: #0f172a;
+            --muted: #475569;
+            --grid: #dbe4ef;
+            --accent: #3b82f6;
+            --success: #16a34a;
+            --danger: #dc2626;
+            --warning: #d97706;
+        }
+ 
+        body {
+            background:
+                radial-gradient(900px 500px at 10% -10%, rgba(96, 165, 250, .15), transparent 60%),
+                radial-gradient(900px 500px at 90% 0%, rgba(167, 139, 250, .12), transparent 60%),
+                linear-gradient(180deg, var(--bg), var(--bg));
+            color: var(--text);
+            min-height: 100vh;
+        }
+ 
+        .header-bar {
+            background: color-mix(in srgb, var(--card) 70%, transparent);
+            border-bottom: 1px solid var(--border);
+        }
+ 
+        .card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            box-shadow: 0 12px 30px rgba(0, 0, 0, .25);
+        }
+ 
+        .muted {
+            color: var(--muted);
+        }
+ 
+        .btn {
+            width: 100%;
+            padding: .8rem 1rem;
+            border-radius: .7rem;
+            font-weight: 600;
+            transition: transform .15s ease;
+        }
+ 
+        .btn:active {
+            transform: translateY(1px) scale(.995)
+        }
+ 
+        .chart-container {
+            position: relative;
+            height: 300px;
+        }
+ 
+        .chip {
+            display: inline-flex;
+            align-items: center;
+            gap: .4rem;
+            padding: .2rem .5rem;
+            border-radius: 999px;
+            font-size: .75rem;
+            font-weight: 600
+        }
+ 
+        .chip-ok {
+            background: rgba(34, 197, 94, .15);
+            color: var(--success)
+        }
+ 
+        .chip-bad {
+            background: rgba(239, 68, 68, .15);
+            color: var(--danger)
+        }
+ 
+        /* Toasts */
+        #toasts {
+            position: fixed;
+            right: 16px;
+            bottom: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            z-index: 60
+        }
+ 
+        .toast {
+            background: var(--card);
+            border: 1px solid var(--border);
+            padding: .75rem 1rem;
+            border-radius: .75rem;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, .3);
+            animation: slide .25s ease
+        }
+ 
+        @keyframes slide {
+            from {
+                opacity: 0;
+                transform: translateY(8px)
+            }
+ 
+            to {
+                opacity: 1;
+                transform: none
+            }
+        }
+ 
+        .toggle {
+            cursor: pointer;
+            display: inline-flex;
+            gap: .5rem;
+            align-items: center;
+            padding: .35rem .6rem;
+            border-radius: .6rem;
+            border: 1px solid var(--border);
+            background: var(--card);
+        }
+ 
+        /* Confetti canvas */
+        #confettiCanvas {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 55;
+        }
+ 
+        /* Balance glow on profit */
+        .balance-glow {
+            box-shadow: 0 0 0 0 rgba(34, 197, 94, .6);
+            animation: glow 1.2s ease-out
+        }
+ 
+        @keyframes glow {
+            from {
+                box-shadow: 0 0 0 14px rgba(34, 197, 94, .35)
+            }
+ 
+            to {
+                box-shadow: 0 0 0 0 rgba(34, 197, 94, 0)
+            }
+        }
+    </style>
+</head>
+ 
+<body data-theme="dark">
+    <!-- Header -->
+    <div class="header-bar">
+        <div class="max-w-7xl mx-auto px-5 py-4 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="p-2 rounded-lg" style="background:var(--accent);color:white">
+                    <i class="fa-solid fa-chart-line"></i>
+                </div>
+                <div>
+                    <h1 class="text-2xl font-extrabold" style="color:var(--accent)">Trading Simulator</h1>
+                    <p class="muted text-sm -mt-1">Professional stock trading simulator</p>
+                </div>
+            </div>
+ 
+            <div class="flex items-center gap-6">
+                <div class="text-right">
+                    <div class="muted text-sm">Balance</div>
+                    <div id="balance" class="font-semibold rounded px-1" style="color:var(--success)">$10,000.00</div>
+                </div>
+                <div class="text-right">
+                    <div class="muted text-sm">Total P&L</div>
+                    <div id="totalPL" class="font-semibold">+$0.00</div>
+                </div>
+                <div class="text-right hidden sm:block">
+                    <div class="muted text-sm">Day Change</div>
+                    <div id="dayChange" class="font-semibold">+0.00%</div>
+                </div>
+                <button id="themeToggle" class="toggle">
+                    <i class="fa-solid fa-moon"></i><span class="text-sm">Dark</span>
+                </button>
+            </div>
+        </div>
+    </div>
+ 
+    <!-- Main -->
+    <div class="max-w-7xl mx-auto px-5 py-6">
+        <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+            <!-- Left column -->
+            <div class="lg:col-span-1 space-y-6">
+                <!-- Current Price -->
+                <div class="card p-5">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-2">
+                            <i class="fa-solid fa-dollar-sign" style="color:var(--accent)"></i>
+                            <h3 class="font-semibold">Current Price</h3>
+                        </div>
+                        <div class="muted text-sm"><i class="fa-regular fa-clock mr-1"></i>Next: <span
+                                id="countdown">3</span>s</div>
+                    </div>
+                    <div class="mt-3">
+                        <div id="currentPrice" class="text-4xl font-extrabold" style="color:var(--accent)">$10.00</div>
+                        <div id="priceChange" class="muted">— $0.00</div>
+                    </div>
+                </div>
+ 
+                <!-- Position -->
+                <div class="card p-5">
+                    <div class="flex items-center gap-2">
+                        <i class="fa-solid fa-chart-bar" style="color:#a78bfa"></i>
+                        <h3 class="font-semibold">Position</h3>
+                    </div>
+                    <div class="grid grid-cols-2 gap-y-2 mt-3">
+                        <div class="muted">Size:</div>
+                        <div id="positionSize" class="text-right muted">No Position</div>
+                        <div class="muted">Entry:</div>
+                        <div id="entryPrice" class="text-right">—</div>
+                        <div class="muted">Unrealized P&L:</div>
+                        <div id="unrealizedPL" class="text-right">+$0.00</div>
+                        <div class="muted">SL/TP Auto:</div>
+                        <div class="text-right">
+                            <label class="muted text-sm"><input id="useStops" type="checkbox" class="mr-1">On</label>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 mt-2">
+                        <div class="muted text-xs">Stop‑Loss</div>
+                        <input id="slInput" type="number" step="0.5"
+                            class="rounded px-2 py-1 text-sm bg-transparent border" style="border-color:var(--border)"
+                            placeholder="-3 (pts)" />
+                        <div class="muted text-xs">Take‑Profit</div>
+                        <input id="tpInput" type="number" step="0.5"
+                            class="rounded px-2 py-1 text-sm bg-transparent border" style="border-color:var(--border)"
+                            placeholder="3 (pts)" />
+                    </div>
+                </div>
+ 
+                <!-- Trading Actions -->
+                <div class="card p-5">
+                    <div class="flex items-center gap-2 mb-3">
+                        <i class="fa-solid fa-arrows-rotate" style="color:var(--success)"></i>
+                        <h3 class="font-semibold">Trading Actions</h3>
+                    </div>
+                    <div class="space-y-3">
+                        <button id="buyBtn" class="btn"
+                            style="background:linear-gradient(90deg,var(--success),#34d399);color:white"><i
+                                class="fa-solid fa-arrow-up mr-2"></i>BUY</button>
+                        <button id="sellBtn" class="btn"
+                            style="background:linear-gradient(90deg,var(--danger),#f87171);color:white"><i
+                                class="fa-solid fa-arrow-down mr-2"></i>SELL</button>
+                        <button id="exitBtn" class="btn"
+                            style="background:linear-gradient(90deg,#475569,#64748b);color:white" disabled><i
+                                class="fa-solid fa-xmark mr-2"></i>EXIT</button>
+                    </div>
+                    <ul class="mt-4 text-xs leading-5 muted list-disc pl-5">
+                        <li><b>BUY</b>: Opens long or closes short</li>
+                        <li><b>SELL</b>: Opens short or closes long</li>
+                        <li><b>EXIT</b>: Closes any open position</li>
+                    </ul>
+                </div>
+ 
+                <!-- Beginner Helpers -->
+                <div class="card p-5">
+                    <div class="flex items-center gap-2 mb-2">
+                        <i class="fa-regular fa-lightbulb" style="color:var(--warning)"></i>
+                        <h3 class="font-semibold">Beginner Helpers</h3>
+                    </div>
+                    <div class="grid grid-cols-2 gap-y-2 text-sm">
+                        <div class="muted">Trend (last 10):</div>
+                        <div id="trend" class="text-right">Sideways</div>
+                        <div class="muted">High / Low:</div>
+                        <div id="hiLo" class="text-right">— / —</div>
+                        <div class="muted">Range (ATR‑ish):</div>
+                        <div id="atr" class="text-right">—</div>
+                    </div>
+                </div>
+            </div>
+ 
+            <!-- Right column -->
+            <div class="lg:col-span-3 space-y-6">
+                <!-- Price Chart -->
+                <div class="card p-5">
+                    <div class="flex items-center gap-2 mb-2">
+                        <i class="fa-solid fa-chart-line" style="color:var(--accent)"></i>
+                        <h3 class="font-semibold">Price Chart</h3>
+                    </div>
+                    <div class="chart-container"><canvas id="priceChart"></canvas></div>
+                </div>
+ 
+                <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                    <!-- Trade History -->
+                    <div class="card p-5">
+                        <div class="flex items-center gap-2 mb-2">
+                            <i class="fa-solid fa-clock-rotate-left" style="color:var(--success)"></i>
+                            <h3 class="font-semibold">Trade History</h3>
+                        </div>
+                        <div id="tradeHistory" class="h-64 overflow-y-auto space-y-3">
+                            <div class="muted text-center mt-16">
+                                <i class="fa-solid fa-chart-bar text-3xl opacity-60"></i>
+                                <div class="mt-2">No trades executed yet</div>
+                            </div>
+                        </div>
+                    </div>
+ 
+                    <!-- Total P&L Chart -->
+                    <div class="card p-5">
+                        <div class="flex items-center gap-2 mb-2">
+                            <i class="fa-solid fa-chart-area" style="color:#a78bfa"></i>
+                            <h3 class="font-semibold">Total P&L Chart</h3>
+                        </div>
+                        <div class="chart-container"><canvas id="plChart"></canvas></div>
+                    </div>
+                </div>
+ 
+                <!-- Day Change Chart -->
+                <div class="card p-5">
+                    <div class="flex items-center gap-2 mb-2">
+                        <i class="fa-solid fa-percent" style="color:var(--warning)"></i>
+                        <h3 class="font-semibold">Day Change (%)</h3>
+                    </div>
+                    <div class="chart-container"><canvas id="dayChart"></canvas></div>
+                </div>
+            </div>
+        </div>
+    </div>
+ 
+    <!-- Overlays -->
+    <canvas id="confettiCanvas"></canvas>
+    <div id="toasts"></div>
+ 
+    <script>
+        /*====================== State ======================*/
+        const fmt = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+        const state = {
+            price: 10, openPrice: 10,
+            lastDelta: 0, tickSec: 3, countdown: 3,
+            balance: 10000, totalPL: 0,
+            position: null, // {side:'long'|'short', qty, entryPrice, entryTime, celebrated?:bool}
+            trades: [],
+            priceLabels: [], priceData: [],
+            plLabels: [], plData: [],
+            dayLabels: [], dayData: [],
+            hi: 10, lo: 10, lastMoves: [],
+ 
+            // for “bombastic” ±5 alerts
+            lastBlastAnchor: 10
+        };
+ 
+        /*==================== Elements ====================*/
+        const $ = id => document.getElementById(id);
+        const elPrice = $('currentPrice'), elChange = $('priceChange'), elCountdown = $('countdown');
+        const elBalance = $('balance'), elTotalPL = $('totalPL'), elDayChange = $('dayChange');
+        const elPosSize = $('positionSize'), elEntry = $('entryPrice'), elUPL = $('unrealizedPL');
+        const buyBtn = $('buyBtn'), sellBtn = $('sellBtn'), exitBtn = $('exitBtn');
+        const hist = $('tradeHistory'); const themeToggle = $('themeToggle');
+        const useStops = $('useStops'), slInput = $('slInput'), tpInput = $('tpInput');
+        const trendEl = $('trend'), hiLoEl = $('hiLo'), atrEl = $('atr');
+ 
+        /*================ Chart Helpers (theme aware) ================*/
+        function themeColors() {
+            const styles = getComputedStyle(document.body);
+            return {
+                grid: styles.getPropertyValue('--grid').trim(),
+                tick: styles.getPropertyValue('--muted').trim(),
+                accent: styles.getPropertyValue('--accent').trim(),
+                pl: '#a78bfa',
+                warn: styles.getPropertyValue('--warning').trim()
+            };
+        }
+ 
+ 
+ 
+        // Function to trigger confetti for 2–3 seconds
+        function triggerConfetti() {
+            const duration = 3 * 1000; // 3 seconds
+            const end = Date.now() + duration;
+ 
+            (function frame() {
+                confetti({
+                    particleCount: 5,
+                    angle: 60,
+                    spread: 55,
+                    origin: { x: 0 }
+                });
+                confetti({
+                    particleCount: 5,
+                    angle: 120,
+                    spread: 55,
+                    origin: { x: 1 }
+                });
+ 
+                if (Date.now() < end) {
+                    requestAnimationFrame(frame);
+                }
+            })();
+ 
+            // 🟢 Clear confetti after 3s
+            setTimeout(() => {
+                const canvases = document.querySelectorAll("canvas");
+                canvases.forEach(c => {
+                    if (c.classList.contains("confetti-canvas")) {
+                        c.remove();
+                    }
+                });
+            }, duration + 500);
+        }
+ 
+        // Price Chart (y axis on RIGHT)
+        let priceChart = new Chart($('priceChart'), {
+            type: 'line',
+            data: { labels: state.priceLabels, datasets: [{ label: 'Price', data: state.priceData, borderWidth: 2, tension: .35, pointRadius: 0, borderColor: themeColors().accent }] },
+            options: {
+                responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
+                scales: {
+                    x: { ticks: { color: themeColors().tick }, grid: { color: themeColors().grid } },
+                    y: { position: 'right', ticks: { color: themeColors().tick, callback: v => '$' + Number(v).toFixed(2) }, grid: { color: themeColors().grid } }
+                }
+            }
+        });
+ 
+        // Total P&L Chart
+        let plChart = new Chart($('plChart'), {
+            type: 'line',
+            data: { labels: state.plLabels, datasets: [{ data: state.plData, borderWidth: 2, tension: .35, pointRadius: 2, borderColor: themeColors().pl }] },
+            options: {
+                responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
+                scales: {
+                    x: { ticks: { color: themeColors().tick }, grid: { color: themeColors().grid } },
+                    y: { ticks: { color: themeColors().tick, callback: v => '$' + Number(v).toFixed(2) }, grid: { color: themeColors().grid } }
+                }
+            }
+        });
+ 
+        // Day Change Chart (% from open)
+        let dayChart = new Chart($('dayChart'), {
+            type: 'line',
+            data: { labels: state.dayLabels, datasets: [{ data: state.dayData, borderWidth: 2, tension: .35, fill: true, backgroundColor: 'rgba(245,158,11,0.15)', borderColor: themeColors().warn, pointRadius: 0 }] },
+            options: {
+                responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: {
+                    x: { ticks: { color: themeColors().tick }, grid: { color: themeColors().grid } },
+                    y: { ticks: { color: themeColors().tick, callback: v => v.toFixed(2) + '%' }, grid: { color: themeColors().grid } }
+                }
+            }
+        });
+ 
+        function refreshChartColors() {
+            const c = themeColors();
+            priceChart.options.scales.x.ticks.color = c.tick; priceChart.options.scales.x.grid.color = c.grid;
+            priceChart.options.scales.y.ticks.color = c.tick; priceChart.options.scales.y.grid.color = c.grid;
+            priceChart.data.datasets[0].borderColor = c.accent;
+ 
+            plChart.options.scales.x.ticks.color = c.tick; plChart.options.scales.x.grid.color = c.grid;
+            plChart.options.scales.y.ticks.color = c.tick; plChart.options.scales.y.grid.color = c.grid;
+ 
+            dayChart.options.scales.x.ticks.color = c.tick; dayChart.options.scales.x.grid.color = c.grid;
+            dayChart.options.scales.y.ticks.color = c.tick; dayChart.options.scales.y.grid.color = c.grid;
+            dayChart.data.datasets[0].borderColor = c.warn;
+ 
+            priceChart.update('none'); plChart.update('none'); dayChart.update('none');
+        }
+ 
+        /*=================== UI & Notifications ===================*/
+        function toast(html, kind = 'info') {
+            const cont = $('toasts');
+            const t = document.createElement('div');
+            t.className = 'toast';
+            t.innerHTML = `<div class="flex items-center gap-2">
+        <i class="fa-solid ${kind === 'up' ? 'fa-arrow-trend-up text-green-400' : kind === 'down' ? 'fa-arrow-trend-down text-red-400' : kind === 'warn' ? 'fa-bell text-yellow-400' : 'fa-circle-info muted'}"></i>
+        <div>${html}</div>
+      </div>`;
+            cont.appendChild(t);
+            setTimeout(() => { t.style.opacity = .0; t.style.transform = 'translateY(6px)'; setTimeout(() => t.remove(), 300); }, 2500);
+        }
+ 
+        // Bombastic ±5‑point alert card
+        function blastAlert(direction, points, price) {
+            const cont = document.getElementById('toasts');
+            const up = direction === 'up';
+            const suggestion = up
+                ? 'Momentum UP — consider BUY setups / protect shorts.'
+                : 'Momentum DOWN — consider SELL setups / protect longs.';
+ 
+            const card = document.createElement('div');
+            card.className = [
+                'relative overflow-hidden', 'w-[360px] max-w-[90vw]', 'rounded-2xl shadow-2xl ring-4 ring-white/20',
+                'backdrop-blur-md',
+                up ? 'bg-gradient-to-r from-emerald-600 via-sky-500 to-fuchsia-500'
+                    : 'bg-gradient-to-r from-rose-600 via-orange-500 to-amber-400',
+                'text-white p-4'
+            ].join(' ');
+ 
+            card.innerHTML = `
+        <div class="absolute -right-6 -top-6 h-24 w-24 rounded-full bg-white/30 animate-ping"></div>
+        <div class="flex items-start gap-3">
+          <div class="shrink-0 text-3xl animate-bounce">${up ? '🚀' : '💥'}</div>
+          <div class="grow">
+            <div class="text-sm uppercase tracking-widest opacity-90">Momentum Alert</div>
+            <div class="text-xl font-extrabold leading-tight">
+              ${up ? '+' : '−'}${Math.abs(points)} pts to ${fmt.format(price)}
+            </div>
+            <div class="mt-1 text-sm font-medium">${suggestion}</div>
+          </div>
+        </div>`;
+            cont.appendChild(card);
+            setTimeout(() => { card.style.opacity = '0'; card.style.transform = 'translateY(6px) scale(.98)'; setTimeout(() => card.remove(), 550); }, 3200);
+        }
+ 
+        // Confetti celebration (simple canvas confetti)
+        // Confetti celebration (simple canvas confetti)
+        const confetti = (() => {
+            const cv = $('confettiCanvas');
+            const ctx = cv.getContext('2d');
+            let W = innerWidth, H = innerHeight, raf, parts = [];
+ 
+            function resize() { W = innerWidth; H = innerHeight; cv.width = W; cv.height = H; }
+            addEventListener('resize', resize); resize();
+ 
+            function burst(x = W / 2, y = H / 3, n = 120) {
+                parts = Array.from({ length: n }, () => ({
+                    x, y,
+                    vx: (Math.random() - 0.5) * 6, vy: Math.random() * -6 - 2,
+                    g: 0.15 + Math.random() * 0.15, r: 2 + Math.random() * 3,
+                    c: `hsl(${Math.floor(Math.random() * 360)},90%,60%)`, a: 1, rot: Math.random() * 360, vr: (Math.random() * 6 - 3)
+                }));
+                cancelAnimationFrame(raf);
+                loop();
+ 
+                // ⏳ Stop and clear after 2.5s
+                setTimeout(() => {
+                    cancelAnimationFrame(raf);
+                    ctx.clearRect(0, 0, W, H);   // 🟢 clear canvas completely
+                    parts = [];               // reset particles
+                }, 2500);
+            }
+ 
+            function loop() {
+                ctx.clearRect(0, 0, W, H);
+                parts.forEach(p => {
+                    p.vy += p.g; p.x += p.vx; p.y += p.vy; p.rot += p.vr; p.a -= 0.008;
+                    ctx.save(); ctx.globalAlpha = Math.max(p.a, 0);
+                    ctx.translate(p.x, p.y); ctx.rotate(p.rot * Math.PI / 180);
+                    ctx.fillStyle = p.c; ctx.fillRect(-p.r, -p.r, p.r * 2, p.r * 2);
+                    ctx.restore();
+                });
+                raf = requestAnimationFrame(loop);
+            }
+            return { burst };
+        })();
+ 
+ 
+        function pulseBalance() { elBalance.classList.remove('balance-glow'); void elBalance.offsetWidth; elBalance.classList.add('balance-glow'); }
+ 
+        function updateHeader() {
+            elBalance.textContent = fmt.format(state.balance);
+            const sign = state.totalPL >= 0 ? '+' : '-';
+            elTotalPL.textContent = `${sign}$${Math.abs(state.totalPL).toFixed(2)}`;
+            elTotalPL.style.color = state.totalPL >= 0 ? 'var(--success)' : 'var(--danger)';
+        }
+ 
+        function updatePriceUI() {
+            elPrice.textContent = fmt.format(state.price);
+            const d = state.lastDelta;
+            elChange.innerHTML = (d > 0 ? '<span style="color:var(--success)">▲</span>' : d < 0 ? '<span style="color:var(--danger)">▼</span>' : '—') + ' $' + Math.abs(d).toFixed(2);
+        }
+ 
+        function unrealizedPL() {
+            if (!state.position) return 0;
+            return state.position.side === 'long'
+                ? (state.price - state.position.entryPrice)
+                : (state.position.entryPrice - state.price);
+        }
+ 
+        function updatePositionUI() {
+            if (!state.position) {
+                elPosSize.textContent = 'No Position';
+                elEntry.textContent = '—';
+                elUPL.textContent = '+$0.00';
+                exitBtn.disabled = true; buyBtn.disabled = false; sellBtn.disabled = false;
+            } else {
+                const tag = state.position.side === 'long'
+                    ? '<span class="chip chip-ok">Long 1</span>' : '<span class="chip chip-bad">Short 1</span>';
+                elPosSize.innerHTML = tag;
+                elEntry.textContent = fmt.format(state.position.entryPrice);
+                const upl = unrealizedPL();
+                elUPL.textContent = (upl >= 0 ? '+' : '-') + '$' + Math.abs(upl).toFixed(2);
+                elUPL.style.color = upl >= 0 ? 'var(--success)' : 'var(--danger)';
+                exitBtn.disabled = false;
+                if (state.position.side === 'long') { buyBtn.disabled = true; sellBtn.disabled = false; }
+                else { buyBtn.disabled = false; sellBtn.disabled = true; }
+            }
+        }
+ 
+        function renderHistory() {
+            if (!state.trades.length) return;
+            hist.innerHTML = '';
+            state.trades.forEach(t => {
+                const isLong = t.entrySide === 'LONG', posClr = isLong ? 'text-green-400' : 'text-red-400';
+                const plClr = t.pl >= 0 ? 'text-green-400' : 'text-red-400';
+                const card = document.createElement('div');
+                card.className = 'card p-4';
+                card.innerHTML = `
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2 ${posClr}">
+              ${isLong ? '<i class="fa-solid fa-arrow-up"></i>' : '<i class="fa-solid fa-arrow-down"></i>'}
+              <span class="font-semibold">${isLong ? 'LONG' : 'SHORT'}</span>
+              <span class="muted text-xs">${new Date(t.entryTime).toLocaleTimeString()}</span>
+            </div>
+            <div class="font-semibold ${plClr}">${t.pl >= 0 ? '+' : '-'}$${Math.abs(t.pl).toFixed(2)}</div>
+          </div>
+          <div class="grid grid-cols-2 gap-y-1 mt-2 text-sm">
+            <div class="muted">Entry:</div><div class="text-right">${fmt.format(t.entryPrice)}</div>
+            <div class="muted">Exit:</div><div class="text-right">${fmt.format(t.exitPrice)}</div>
+            <div class="muted">Total P&L:</div><div class="text-right ${plClr}">${t.totalPL >= 0 ? '+' : '-'}$${Math.abs(t.totalPL).toFixed(2)}</div>
+          </div>`;
+                hist.appendChild(card);
+            });
+        }
+ 
+        /*==================== Price / Charts ====================*/
+        function pushPoints() {
+            const label = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            state.priceLabels.push(label); state.priceData.push(state.price);
+            if (state.priceLabels.length > 120) { state.priceLabels.shift(); state.priceData.shift(); }
+            priceChart.update('none');
+ 
+            // Day change (%)
+            const pct = ((state.price - state.openPrice) / state.openPrice) * 100;
+            state.dayLabels.push(label); state.dayData.push(pct);
+            if (state.dayLabels.length > 120) { state.dayLabels.shift(); state.dayData.shift(); }
+            dayChart.update('none');
+ 
+            // Helpers
+            state.hi = Math.max(state.hi, state.price);
+            state.lo = Math.min(state.lo, state.price);
+            hiLoEl.textContent = fmt.format(state.hi) + ' / ' + fmt.format(state.lo);
+ 
+            // ATR-ish = avg(|Δ| last 14)
+            state.lastMoves.push(Math.abs(state.lastDelta));
+            if (state.lastMoves.length > 14) state.lastMoves.shift();
+            const atr = state.lastMoves.reduce((a, b) => a + b, 0) / (state.lastMoves.length || 1);
+            atrEl.textContent = atr.toFixed(2);
+ 
+            // trend from last 10 points slope
+            const len = Math.min(state.priceData.length, 10);
+            if (len >= 2) {
+                const dy = state.priceData[state.priceData.length - 1] - state.priceData[state.priceData.length - len];
+                trendEl.textContent = dy > 0 ? 'Uptrend' : 'Downtrend';
+                if (Math.abs(dy) < 1) trendEl.textContent = 'Sideways';
+            }
+ 
+            // Day change header
+            elDayChange.textContent = (pct >= 0 ? '+' : '-') + Math.abs(pct).toFixed(2) + '%';
+            elDayChange.style.color = pct >= 0 ? 'var(--success)' : 'var(--danger)';
+        }
+ 
+        function bigMoveAlert() {
+            if (Math.abs(state.lastDelta) >= 2) {
+                toast(`Big move: ${state.lastDelta > 0 ? '+' : ''}${state.lastDelta.toFixed(0)} points`, state.lastDelta > 0 ? 'up' : 'down');
+            }
+            if (state.price === state.hi) toast('New session HIGH at ' + fmt.format(state.price), 'up');
+            if (state.price === state.lo) toast('New session LOW at ' + fmt.format(state.price), 'down');
+            if (Math.abs(state.totalPL) >= 10 && state.trades.length) {
+                toast(`Milestone P&L: ${(state.totalPL >= 0 ? '+' : '-')}$${Math.abs(state.totalPL).toFixed(2)}`, state.totalPL >= 0 ? 'up' : 'down');
+            }
+        }
+ 
+        // Unbiased normal(0,1) using Box–Muller
+        function gaussian() {
+            let u = 0, v = 0;
+            while (u === 0) u = Math.random();
+            while (v === 0) v = Math.random();
+            return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+        }
+ 
+ 
+        function tickPrice() {
+            // random walk: -1, 0, +1 (40/20/40)
+            const r = Math.random(); let step = 0; if (r < .4) step = -1; else if (r > .6) step = +1;
+            const prev = state.price; state.price = Math.max(1, prev + step); state.lastDelta = state.price - prev;
+ 
+            // auto stops/tp
+            if (state.position && useStops.checked) {
+                const sl = parseFloat(slInput.value || 0), tp = parseFloat(tpInput.value || 0);
+                const move = state.price - state.position.entryPrice;
+                if (state.position.side === 'long') {
+                    if (tp && move >= tp) { closePosition(); toast('Take‑Profit hit (LONG)', 'up'); }
+                    else if (sl && move <= -Math.abs(sl)) { closePosition(); toast('Stop‑Loss hit (LONG)', 'down'); }
+                } else {
+                    if (tp && -move >= tp) { closePosition(); toast('Take‑Profit hit (SHORT)', 'up'); }
+                    else if (sl && -move <= -Math.abs(sl)) { closePosition(); toast('Stop‑Loss hit (SHORT)', 'down'); }
+                }
+            }
+ 
+            updatePriceUI();
+            if (state.position) {
+                // celebrate once if unrealized > +3
+                if (!state.position.celebrated && unrealizedPL() >= 3) {
+                    state.position.celebrated = true;
+                    confetti.burst(); toast('Nice run! Unrealized profit > +3 pts 🎉', 'up');
+                }
+                updatePositionUI();
+            }
+            pushPoints();
+            bigMoveAlert();
+ 
+            // 5‑point “bombastic” alert from anchor
+            const moveFromAnchor = state.price - (state.lastBlastAnchor ?? state.openPrice);
+            if (Math.abs(moveFromAnchor) >= 5) {
+                blastAlert(moveFromAnchor > 0 ? 'up' : 'down', Math.round(moveFromAnchor), state.price);
+                state.lastBlastAnchor = state.price; // reset for next ±5
+            }
+        }
+ 
+        // P&L close
+        function closePosition() {
+            if (!state.position) return;
+            const entry = state.position.entryPrice, exit = state.price, qty = state.position.qty || 1;
+            const pl = state.position.side === 'long' ? (exit - entry) * qty : (entry - exit) * qty;
+            state.totalPL += pl; state.balance += pl;
+ 
+            // celebration on realized profit
+            if (pl > 0) { confetti.burst(); pulseBalance(); toast('Trade closed in profit 🎊', 'up'); }
+ 
+            state.trades.unshift({
+                entryTime: state.position.entryTime,
+                entrySide: state.position.side === 'long' ? 'LONG' : 'SHORT',
+                entryPrice: entry, exitTime: new Date(), exitPrice: exit, pl, totalPL: state.totalPL
+            });
+ 
+            state.position = null;
+            renderHistory(); addPLPoint(); updateHeader(); updatePositionUI();
+        }
+ 
+        function addPLPoint() {
+            const label = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            state.plLabels.push(label); state.plData.push(state.totalPL);
+            if (state.plLabels.length > 60) { state.plLabels.shift(); state.plData.shift(); }
+            plChart.update('none');
+        }
+ 
+        /*================== Countdown loop ==================*/
+        let nextTickAt = 0;
+        function startLoop() {
+            nextTickAt = Date.now() + state.tickSec * 1000;
+            // seed
+            state.openPrice = state.price; state.hi = state.lo = state.price; state.lastBlastAnchor = state.price;
+            pushPoints(); addPLPoint(); updateHeader();
+ 
+            (function pump() {
+                const now = Date.now(); const remainingMs = Math.max(0, nextTickAt - now);
+                elCountdown.textContent = Math.ceil(remainingMs / 1000);
+                if (remainingMs === 0) {
+                    tickPrice(); nextTickAt += state.tickSec * 1000; elCountdown.textContent = state.tickSec;
+                }
+                requestAnimationFrame(pump);
+            })();
+        }
+ 
+        /*================== Trading buttons ==================*/
+        buyBtn.addEventListener('click', () => {
+            if (!state.position) {
+                state.position = { side: 'long', qty: 1, entryPrice: state.price, entryTime: new Date(), celebrated: false };
+                updatePositionUI(); toast('Opened LONG @ ' + fmt.format(state.price), 'up');
+            } else if (state.position.side === 'short') { closePosition(); toast('Closed SHORT @ ' + fmt.format(state.price), 'up'); }
+        });
+        sellBtn.addEventListener('click', () => {
+            if (!state.position) {
+                state.position = { side: 'short', qty: 1, entryPrice: state.price, entryTime: new Date(), celebrated: false };
+                updatePositionUI(); toast('Opened SHORT @ ' + fmt.format(state.price), 'down');
+            } else if (state.position.side === 'long') { closePosition(); toast('Closed LONG @ ' + fmt.format(state.price), 'down'); }
+        });
+        exitBtn.addEventListener('click', () => { if (state.position) { toast('Exit position @ ' + fmt.format(state.price), 'warn'); closePosition(); } });
+ 
+        /*================== Theme toggle ==================*/
+        function setTheme(mode) {
+            document.body.setAttribute('data-theme', mode);
+            localStorage.setItem('sim-theme', mode);
+            themeToggle.innerHTML = mode === 'dark'
+                ? '<i class="fa-solid fa-moon"></i><span class="text-sm">Dark</span>'
+                : '<i class="fa-solid fa-sun"></i><span class="text-sm">Light</span>';
+            refreshChartColors();
+        }
+        themeToggle.addEventListener('click', () => setTheme(document.body.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'));
+        const saved = localStorage.getItem('sim-theme'); if (saved) setTheme(saved);
+ 
+        /*================== Boot ==================*/
+        (function init() {
+            state.priceLabels.push(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+            state.priceData.push(state.price); priceChart.update();
+            updateHeader(); updatePriceUI(); updatePositionUI(); startLoop();
+        })();
+    </script>
+</body>
+ 
+</html>

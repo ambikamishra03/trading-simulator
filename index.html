@@ -1,0 +1,532 @@
+
+
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Trading Dashboard — Live • P/L • 10-Day Trend</title>
+
+<!-- Chart.js and canvas-confetti (no frameworks needed) -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+<style>
+  :root{
+    --bg:#0f172a;         /* slate-900 */
+    --panel:#111827;      /* gray-900 */
+    --text:#e5e7eb;       /* gray-200 */
+    --muted:#9ca3af;      /* gray-400 */
+    --accent:#60a5fa;     /* blue-400 */
+    --buy:#22c55e;        /* green-500 */
+    --sell:#ef4444;       /* red-500 */
+    --warn:#f59e0b;       /* amber-500 */
+    --border:#1f2937;     /* gray-800 */
+    --shadow:0 10px 30px rgba(2,6,23,.35);
+  }
+  [data-theme="light"]{
+    --bg:#f3f4f6;
+    --panel:#ffffff;
+    --text:#111827;
+    --muted:#6b7280;
+    --accent:#2563eb;
+    --buy:#16a34a;
+    --sell:#dc2626;
+    --warn:#d97706;
+    --border:#e5e7eb;
+    --shadow:0 10px 24px rgba(17,24,39,.08);
+  }
+
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,"Helvetica Neue",Arial;
+    background: radial-gradient(1200px 800px at 10% -10%, rgba(96,165,250,.18), transparent 60%),
+                radial-gradient(900px 700px at 110% 20%, rgba(34,197,94,.14), transparent 55%),
+                var(--bg);
+    color:var(--text);
+    padding:20px;
+    transition:background .25s,color .25s;
+  }
+
+  .grid{
+    max-width:1300px; margin:0 auto; display:grid; gap:20px;
+    grid-template-columns: 280px 1fr;
+  }
+
+  .panel{
+    background:var(--panel);
+    border:1px solid var(--border);
+    border-radius:14px;
+    box-shadow:var(--shadow);
+    padding:16px;
+  }
+
+  .sidebar .box{
+    border:1px solid var(--border); border-radius:12px; margin-bottom:12px; overflow:hidden;
+  }
+  .sidebar .box .head{padding:8px 10px; background:linear-gradient(0deg, rgba(255,255,255,.02), transparent); font-weight:700; color:var(--muted)}
+  .sidebar .box .val{padding:10px; font-size:30px; font-weight:800; text-align:center}
+  .muted{color:var(--muted)}
+  .row{display:flex; gap:10px; align-items:center}
+
+  .btn{
+    appearance:none; border:1px solid transparent; color:#fff; font-weight:700;
+    padding:12px 14px; border-radius:10px; cursor:pointer; width:100%;
+    box-shadow:0 8px 18px rgba(0,0,0,.15); transition:transform .06s ease, filter .2s;
+  }
+  .btn:active{ transform:scale(.98) }
+  .btn-buy{ background:linear-gradient(180deg, var(--buy), color-mix(in oklab, var(--buy) 80%, black)); }
+  .btn-sell{ background:linear-gradient(180deg, var(--sell), color-mix(in oklab, var(--sell) 80%, black)); }
+  .btn-exit{ background:linear-gradient(180deg, #64748b, #334155); }
+  .btn-theme{ background:linear-gradient(180deg, var(--accent), color-mix(in oklab, var(--accent) 75%, black)); }
+
+  input, select{
+    width:100%; padding:10px 12px; border-radius:10px; border:1px solid var(--border);
+    background:color-mix(in oklab, var(--panel) 90%, black); color:var(--text);
+    outline:none;
+  }
+
+  .cards{ display:grid; gap:20px }
+  .cards-2{ grid-template-columns: 1fr 420px }
+  @media (max-width: 1000px){ .grid{grid-template-columns: 1fr} .cards-2{grid-template-columns: 1fr} }
+
+  .card-title{ display:flex; justify-content:space-between; align-items:center; margin-bottom:10px }
+  .title{ font-weight:800; letter-spacing:.2px }
+  canvas{border-radius:10px}
+
+  table{ width:100%; border-collapse:collapse; font-size:13px }
+  th, td{ padding:8px 10px; border-top:1px dashed var(--border); text-align:center }
+  thead th{ color:#fff; background:linear-gradient(0deg, rgba(255,255,255,.02), transparent); position:sticky; top:0; z-index:1 }
+  .pl-pos{ color:var(--buy); font-weight:800 }
+  .pl-neg{ color:var(--sell); font-weight:800 }
+
+  .alert{
+    position:fixed; right:18px; top:18px; z-index:9999; display:none;
+    padding:12px 14px; border-radius:12px; color:#fff; font-weight:800; box-shadow:var(--shadow);
+  }
+  .alert.green{ background:var(--buy) }
+  .alert.red{ background:var(--sell) }
+
+  .banner{
+    position:fixed; left:50%; top:16%; transform:translateX(-50%);
+    padding:10px 14px; border-radius:12px; border:1px solid var(--border);
+    background:color-mix(in oklab, var(--panel) 85%, black);
+    display:none; z-index:9998; font-weight:800; color:var(--buy)
+  }
+</style>
+</head>
+<body data-theme="dark">
+
+<div id="alert" class="alert"></div>
+<div id="banner" class="banner">🎉 Profit booked!</div>
+
+<div class="grid">
+  <!-- SIDEBAR -->
+  <aside class="sidebar panel">
+    <div class="box">
+      <div class="head">Current Price</div>
+      <div id="curPrice" class="val">--</div>
+      <div class="row" style="justify-content:center; padding:0 10px 12px">
+        <span id="countdown" class="muted">Next update in 3s</span>
+      </div>
+    </div>
+
+    <div class="box">
+      <div class="head">Current Position</div>
+      <div id="curPos" class="val">0 (Flat)</div>
+    </div>
+
+    <div class="row">
+      <input id="qty" type="number" min="1" value="1" title="Quantity"/>
+      <select id="orderType" title="Order Type">
+        <option value="market">Market</option>
+        <option value="limit">Limit</option>
+      </select>
+    </div>
+    <div class="row">
+      <input id="limitPx" type="number" step="0.01" placeholder="Limit price" style="display:none"/>
+    </div>
+
+    <button id="buyBtn" class="btn btn-buy">BUY</button>
+    <button id="sellBtn" class="btn btn-sell" style="margin-top:8px">SELL</button>
+    <button id="exitBtn" class="btn btn-exit" style="margin-top:8px">EXIT</button>
+    <button id="themeBtn" class="btn btn-theme" style="margin-top:10px">Toggle Theme</button>
+
+    <div class="box" style="margin-top:12px">
+      <div class="head">Cumulative P/L</div>
+      <div class="val" id="cumPL">0.00</div>
+      <div class="row" style="justify-content:center; padding:6px 10px 12px">
+        <span class="muted">Balance: <b id="balance">10000.00</b></span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <main class="cards">
+    <!-- Live price chart -->
+    <section class="panel">
+      <div class="card-title">
+        <div class="title">Price Chart</div>
+        <div class="muted">Y: Price • X: Time (every 3s)</div>
+      </div>
+      <canvas id="priceChart" height="230"></canvas>
+    </section>
+
+    <!-- lower row: trades + PL chart -->
+    <section class="cards cards-2">
+      <div class="panel" style="overflow:auto; max-height:360px">
+        <div class="card-title">
+          <div class="title">My Trades</div>
+          <div class="muted">Newest first</div>
+        </div>
+        <table id="tradesTbl">
+          <thead>
+            <tr>
+              <th>Entry Time</th>
+              <th>Side</th>
+              <th>Qty</th>
+              <th>Entry</th>
+              <th>Exit</th>
+              <th>P/L</th>
+              <th>Total P/L</th>
+            </tr>
+          </thead>
+          <tbody id="tradesBody"></tbody>
+        </table>
+      </div>
+
+      <div class="panel">
+        <div class="card-title">
+          <div class="title">Total P/L Chart</div>
+          <div class="muted">Cumulative profits/losses</div>
+        </div>
+        <canvas id="plChart" height="230"></canvas>
+      </div>
+    </section>
+
+    <!-- 10-day trend -->
+    <section class="panel">
+      <div class="card-title">
+        <div class="title">Last 10 Days Trend</div>
+        <div class="muted">Daily close prices</div>
+      </div>
+      <canvas id="trendChart" height="220"></canvas>
+    </section>
+  </main>
+</div>
+
+<script>
+/* ================= Core State & Utils ================== */
+const TICK_MS = 3000;
+const MAX_POINTS = 150;
+const STORAGE_KEY = 'trade_sim_state_v3';
+
+const $ = (id)=>document.getElementById(id);
+const fmtTime = (iso)=> new Date(iso).toLocaleTimeString();
+const fmtDate = (iso)=> new Date(iso).toLocaleDateString();
+const clamp2 = (n)=> Number(n.toFixed(2));
+
+let state = {
+  price: 12,
+  history: [],           // {t, p}
+  position: 0,           // -1 / 0 / +1
+  openTradeIdx: null,
+  trades: [],            // each: {side, qty, entryPrice, entryTime, exitPrice?, exitTime?, pl?, cumPL?}
+  cumPL: 0,
+  balance: 10000,
+  trend10d: []           // {day, price}
+};
+
+/* Load / Save */
+(function load(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if(raw){
+      const s = JSON.parse(raw);
+      state = {...state, ...s};
+    }
+  }catch(e){}
+  if(state.history.length===0){
+    const now=Date.now();
+    for(let i=40;i>0;i--){
+      state.history.push({t:new Date(now-i*TICK_MS).toISOString(), p:state.price});
+    }
+  }
+  if(state.trend10d.length===0){
+    state.trend10d = buildTrend10();
+  }
+})();
+const save=()=> localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+
+/* Trend builder (efficient & deterministic) */
+function buildTrend10(seed = state.price){
+  const days = 10, data=[];
+  let px = seed;
+  for(let i=days-1;i>=0;i--){
+    const d = new Date(Date.now()-i*86400000);
+    // small daily move
+    px = clamp2(px + (Math.random()*2-1) * 1.4);
+    data.push({ day: d.toLocaleDateString(), price: px });
+  }
+  return data;
+}
+
+/* =================== UI Bindings ====================== */
+const curPx = $('curPrice');
+const curPos = $('curPos');
+const cumPL = $('cumPL');
+const bal = $('balance');
+const alertBox = $('alert');
+const banner = $('banner');
+
+$('orderType').addEventListener('change', e=>{
+  $('limitPx').style.display = e.target.value==='limit' ? 'block' : 'none';
+});
+
+/* Theme */
+$('themeBtn').addEventListener('click', ()=>{
+  const next = document.body.getAttribute('data-theme')==='light'?'dark':'light';
+  document.body.setAttribute('data-theme', next);
+  // Recolor charts quickly
+  recolorCharts();
+});
+
+/* Alerts (green/red) */
+let alertTimer;
+function showAlert(type, msg){
+  alertBox.className = `alert ${type==='green'?'green':'red'}`;
+  alertBox.textContent = msg;
+  alertBox.style.display = 'block';
+  clearTimeout(alertTimer);
+  alertTimer = setTimeout(()=> alertBox.style.display='none', 2500);
+}
+
+/* Confetti + banner */
+function celebrate(msg='Profit booked!'){
+  banner.textContent = `🎉 ${msg}`;
+  banner.style.display = 'block';
+  setTimeout(()=> banner.style.display='none', 1800);
+  const end = Date.now() + 1200;
+  (function frame(){
+    confetti({particleCount: 30, spread: 60, origin: {x: Math.random(), y: 0.2}});
+    if(Date.now()<end) requestAnimationFrame(frame);
+  })();
+}
+
+/* ==================== Charts ========================= */
+let priceChart, plChart, trendChart;
+
+function createPriceChart(){
+  const ctx = $('priceChart').getContext('2d');
+  priceChart = new Chart(ctx,{
+    type:'line',
+    data:{
+      labels: state.history.map(h=>fmtTime(h.t)),
+      datasets:[{
+        label:'Price',
+        data: state.history.map(h=>h.p),
+        borderColor:getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#60a5fa',
+        backgroundColor:'transparent',
+        borderWidth:2,
+        tension:.25,
+        pointRadius:0
+      }]
+    },
+    options:{
+      animation:{duration:200},
+      plugins:{legend:{display:false}, tooltip:{mode:'index', intersect:false}},
+      scales:{
+        x:{grid:{color:getVar('--border')}, ticks:{maxRotation:45,minRotation:45}},
+        y:{grid:{color:getVar('--border')}}
+      }
+    }
+  });
+}
+function createPLChart(){
+  const ctx = $('plChart').getContext('2d');
+  plChart = new Chart(ctx,{
+    type:'line',
+    data:{labels:[], datasets:[{label:'Total P/L', data:[], borderColor:'#22c55e', borderWidth:2, tension:.25, pointRadius:3, fill:false}]},
+    options:{
+      animation:{duration:200},
+      plugins:{legend:{display:false}},
+      scales:{x:{grid:{color:getVar('--border')}}, y:{grid:{color:getVar('--border')}}}
+    }
+  });
+}
+function createTrendChart(){
+  const ctx = $('trendChart').getContext('2d');
+  trendChart = new Chart(ctx,{
+    type:'line',
+    data:{
+      labels: state.trend10d.map(d=>d.day),
+      datasets:[{label:'Close', data: state.trend10d.map(d=>d.price), borderColor:'#94a3b8', backgroundColor:'transparent', tension:.25, borderWidth:2, pointRadius:3}]
+    },
+    options:{
+      plugins:{legend:{display:false}},
+      scales:{x:{grid:{color:getVar('--border')}}, y:{grid:{color:getVar('--border')}}}
+    }
+  });
+}
+function updatePriceChart(){
+  const labels = state.history.map(h=>fmtTime(h.t));
+  const data = state.history.map(h=>h.p);
+  priceChart.data.labels = labels;
+  priceChart.data.datasets[0].data = data;
+  priceChart.update();
+}
+function updatePLChart(){
+  const labels = state.trades.filter(t=>t.exitTime).map(t=>fmtTime(t.exitTime));
+  const data = state.trades.filter(t=>t.exitTime).map(t=>t.cumPL);
+  plChart.data.labels = labels.length?labels:['-'];
+  plChart.data.datasets[0].data = data.length?data:[0];
+  plChart.update();
+}
+function updateTrendChart(){
+  trendChart.data.labels = state.trend10d.map(d=>d.day);
+  trendChart.data.datasets[0].data = state.trend10d.map(d=>d.price);
+  trendChart.update();
+}
+function recolorCharts(){
+  const border = getVar('--border');
+  const accent = getVar('--accent');
+  priceChart.data.datasets[0].borderColor = accent;
+  priceChart.options.scales.x.grid.color = border;
+  priceChart.options.scales.y.grid.color = border;
+  plChart.options.scales.x.grid.color = border;
+  plChart.options.scales.y.grid.color = border;
+  trendChart.options.scales.x.grid.color = border;
+  trendChart.options.scales.y.grid.color = border;
+  priceChart.update(); plChart.update(); trendChart.update();
+}
+function getVar(name){ return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+
+/* ================== Trades & P/L ===================== */
+function renderTrades(){
+  const tb = $('tradesBody'); tb.innerHTML='';
+  if(state.trades.length===0){
+    tb.innerHTML = `<tr><td colspan="7" style="padding:14px" class="muted">No trades yet.</td></tr>`;
+    return;
+  }
+  const arr = state.trades.slice().reverse();
+  for(const t of arr){
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${fmtDate(t.entryTime)} ${fmtTime(t.entryTime)}</td>
+      <td>${t.side}</td>
+      <td>${t.qty}</td>
+      <td>${t.entryPrice?.toFixed(2) ?? ''}</td>
+      <td>${t.exitPrice!=null?t.exitPrice.toFixed(2):''}</td>
+      <td class="${t.pl>0?'pl-pos':t.pl<0?'pl-neg':''}">${t.pl!=null?t.pl.toFixed(2):''}</td>
+      <td>${t.cumPL!=null?t.cumPL.toFixed(2):''}</td>
+    `;
+    tb.appendChild(tr);
+  }
+}
+
+/* Efficient cumulative recompute */
+function recomputeCumPL(){
+  let total=0;
+  for(const t of state.trades){
+    if(typeof t.pl==='number') total += t.pl;
+    t.cumPL = clamp2(total);
+  }
+  state.cumPL = clamp2(total);
+}
+
+/* ================== Price Simulation ================= */
+let secondsLeft = TICK_MS/1000;
+setInterval(()=>{ secondsLeft--; if(secondsLeft<=0) secondsLeft=TICK_MS/1000; $('countdown').textContent=`Next update in ${secondsLeft}s`; }, 1000);
+
+setInterval(()=>{
+  // bounded random walk
+  let step = (Math.random()<0.5?-1:1) * (Math.random()<0.85?1:2);
+  let noise = (Math.random()-0.5) * .3;
+  state.price = clamp2(Math.max(.1, state.price + step + noise));
+  state.history.push({t:new Date().toISOString(), p: state.price});
+  if(state.history.length>MAX_POINTS) state.history.shift();
+
+  curPx.textContent = state.price.toFixed(2);
+  updatePriceChart();
+  // every tick slightly wiggle the 10d last point to mimic today
+  state.trend10d[state.trend10d.length-1].price = clamp2(state.price);
+  updateTrendChart();
+  save();
+}, TICK_MS);
+
+/* =================== Trading Actions ================= */
+$('buyBtn').onclick = ()=>{
+  const qty = Math.max(1, Number($('qty').value)||1);
+  const type = $('orderType').value;
+  const lp = Number($('limitPx').value)||null;
+  if(state.position!==0){ showAlert('red','Close the current position first'); return; }
+  const entry = type==='limit' && lp ? lp : state.price;
+  state.trades.push({ side:'Buy', qty, entryPrice:entry, entryTime:new Date().toISOString() });
+  state.openTradeIdx = state.trades.length-1;
+  state.position = 1;
+  curPos.textContent = '+1 (Long)';
+  showAlert('green', `Bought ${qty} @ ${entry.toFixed(2)}`);
+  save(); renderTrades();
+}
+
+$('sellBtn').onclick = ()=>{
+  const qty = Math.max(1, Number($('qty').value)||1);
+  const type = $('orderType').value;
+  const lp = Number($('limitPx').value)||null;
+  if(state.position!==0){ showAlert('red','Close the current position first'); return; }
+  const entry = type==='limit' && lp ? lp : state.price;
+  state.trades.push({ side:'Sell', qty, entryPrice:entry, entryTime:new Date().toISOString() });
+  state.openTradeIdx = state.trades.length-1;
+  state.position = -1;
+  curPos.textContent = '-1 (Short)';
+  showAlert('green', `Sold Short ${qty} @ ${entry.toFixed(2)}`);
+  save(); renderTrades();
+}
+
+$('exitBtn').onclick = ()=>{
+  if(state.position===0 || state.openTradeIdx==null){ showAlert('red','No open position'); return; }
+  const t = state.trades[state.openTradeIdx];
+  t.exitPrice = state.price;
+  t.exitTime = new Date().toISOString();
+  // P/L
+  let pl = 0;
+  if(t.side==='Buy') pl = (t.exitPrice - t.entryPrice) * t.qty;
+  else pl = (t.entryPrice - t.exitPrice) * t.qty;
+  t.pl = clamp2(pl);
+  state.balance = clamp2(state.balance + t.pl);
+  recomputeCumPL();
+  state.position = 0; state.openTradeIdx = null;
+  curPos.textContent = '0 (Flat)';
+
+  // Alerts + celebration
+  if(t.pl>0){ showAlert('green', `Profit +${t.pl.toFixed(2)}`); celebrate(`Profit +${t.pl.toFixed(2)}`); }
+  else if(t.pl<0){ showAlert('red', `Loss ${t.pl.toFixed(2)}`); }
+  else { showAlert('green','Breakeven'); }
+
+  // Update UI
+  cumPL.textContent = state.cumPL.toFixed(2);
+  cumPL.style.color = state.cumPL>=0 ? getVar('--buy') : getVar('--sell');
+  bal.textContent = state.balance.toFixed(2);
+  renderTrades(); updatePLChart(); save();
+}
+
+/* =================== Initial Mount =================== */
+function mount(){
+  curPx.textContent = state.price.toFixed(2);
+  curPos.textContent = state.position===1?'+1 (Long)':state.position===-1?'-1 (Short)':'0 (Flat)';
+  cumPL.textContent = state.cumPL.toFixed(2);
+  bal.textContent = state.balance.toFixed(2);
+
+  createPriceChart();
+  createPLChart();
+  createTrendChart();
+  updatePriceChart();
+  updatePLChart();
+  updateTrendChart();
+  renderTrades();
+}
+mount();
+</script>
+</body>
+</html>
